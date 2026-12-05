@@ -29,12 +29,12 @@ dependencies = [
     # Keep released package dependencies publishable; use
     # requirements/hf-latest.txt to test integrations that exist only on the
     # transformers/diffusers main branches.
-    "diffusers[torch]>=0.41.0,<1",
+    "diffusers[torch]>=0.43.0,<1",
     "llama-index-embeddings-huggingface>=0.8.0",
-    "transformers>=5.19.0,<6",
+    "transformers>=5.24.1,<6",
     "mistral-common[image]>=1.12.0,<2",
-    # diffusers 0.41 caps huggingface_hub below 2.0, so hub 2.x cannot be used
-    # here yet.
+    # mflux (nodetool-mlx, installed into the same env) caps huggingface_hub below
+    # 2.0, and transformers 5.25 needs hub 2.x, so transformers stays on 5.24.
     "huggingface_hub>=1.33.0,<2",
     "accelerate>=1.15.0,<2",
     "safetensors>=0.8.0,<1",

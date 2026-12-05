@@ -187,7 +187,13 @@ class ImageTextToText(HuggingFacePipelineNode):
         return [
             # Current-generation general-purpose VLMs
             HFImageTextToText(
+                repo_id="Qwen/Qwen3.8-27B",
+            ),
+            HFImageTextToText(
                 repo_id="Qwen/Qwen3.6-27B",
+            ),
+            HFImageTextToText(
+                repo_id="openbmb/MiniCPM-V-4.7-1B",
             ),
             HFImageTextToText(
                 repo_id="Qwen/Qwen3.5-4B",

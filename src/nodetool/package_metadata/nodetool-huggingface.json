@@ -742,6 +742,133 @@
       "basic_fields": [
         "model",
         "audio",
+        "language"
+      ],
+      "body": "content_card",
+      "description": "Transcribes speech to text with recent open ASR models: NVIDIA Parakeet, Qwen3-ASR and Cohere Transcribe.\n    asr, automatic-speech-recognition, speech-to-text, transcribe, parakeet, qwen3-asr, cohere, audio\n\n    Use cases:\n    - Transcribe long recordings quickly with Parakeet TDT 0.6B v3 (25 European languages)\n    - Transcribe Chinese, its dialects and 30 languages with Qwen3-ASR\n    - Bias the transcript toward names and jargon with a Qwen3-ASR context prompt\n    - Transcribe 14 languages with Cohere Transcribe\n\n    **Note:** Parakeet detects the language itself. Cohere Transcribe needs the\n    language set. Qwen3-ASR detects it when language is empty. Cohere Transcribe\n    is gated: accept its terms on Hugging Face and set HF_TOKEN.",
+      "input_fields": [
+        "audio",
+        "context"
+      ],
+      "namespace": "huggingface.automatic_speech_recognition",
+      "node_type": "huggingface.automatic_speech_recognition.SpeechToText",
+      "outputs": [
+        {
+          "name": "output",
+          "type": {
+            "type": "str"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "default": {
+            "allow_patterns": null,
+            "ignore_patterns": null,
+            "path": null,
+            "repo_id": "nvidia/parakeet-tdt-0.6b-v3",
+            "type": "hf.automatic_speech_recognition",
+            "variant": null
+          },
+          "description": "The speech recognition model to use.",
+          "name": "model",
+          "title": "Model",
+          "type": {
+            "type": "hf.automatic_speech_recognition"
+          }
+        },
+        {
+          "default": {
+            "asset_id": null,
+            "data": null,
+            "metadata": null,
+            "type": "audio",
+            "uri": ""
+          },
+          "description": "The audio to transcribe.",
+          "name": "audio",
+          "title": "Audio Input",
+          "type": {
+            "type": "audio"
+          }
+        },
+        {
+          "default": "",
+          "description": "Language of the audio as an ISO code such as 'en' or 'de'. Required by Cohere Transcribe, optional for Qwen3-ASR, ignored by Parakeet.",
+          "name": "language",
+          "title": "Language",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": "",
+          "description": "Qwen3-ASR only: names, terms or phrases to bias the transcription toward.",
+          "name": "context",
+          "title": "Context",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": 1024,
+          "description": "Upper bound on generated tokens for Qwen3-ASR and Cohere Transcribe.",
+          "max": 8192.0,
+          "min": 16.0,
+          "name": "max_new_tokens",
+          "title": "Max New Tokens",
+          "type": {
+            "type": "int"
+          }
+        }
+      ],
+      "recommended_models": [
+        {
+          "allow_patterns": [
+            "*.safetensors",
+            "*.json",
+            "*.txt",
+            "*.model",
+            "*.jinja"
+          ],
+          "id": "nvidia/parakeet-tdt-0.6b-v3",
+          "name": "nvidia/parakeet-tdt-0.6b-v3",
+          "repo_id": "nvidia/parakeet-tdt-0.6b-v3",
+          "type": "hf.automatic_speech_recognition"
+        },
+        {
+          "allow_patterns": [
+            "*.safetensors",
+            "*.json",
+            "*.txt",
+            "*.model",
+            "*.jinja"
+          ],
+          "id": "Qwen/Qwen3-ASR-1.7B-hf",
+          "name": "Qwen/Qwen3-ASR-1.7B-hf",
+          "repo_id": "Qwen/Qwen3-ASR-1.7B-hf",
+          "type": "hf.automatic_speech_recognition"
+        },
+        {
+          "allow_patterns": [
+            "*.safetensors",
+            "*.json",
+            "*.txt",
+            "*.model",
+            "*.jinja"
+          ],
+          "id": "CohereLabs/cohere-transcribe-03-2026",
+          "name": "CohereLabs/cohere-transcribe-03-2026",
+          "repo_id": "CohereLabs/cohere-transcribe-03-2026",
+          "type": "hf.automatic_speech_recognition"
+        }
+      ],
+      "title": "Speech To Text"
+    },
+    {
+      "basic_fields": [
+        "model",
+        "audio",
         "task"
       ],
       "body": "content_card",
@@ -1441,6 +1568,18 @@
         }
       ],
       "recommended_models": [
+        {
+          "allow_patterns": [
+            "*.safetensors",
+            "*.txt",
+            "*.json",
+            "*.model"
+          ],
+          "id": "google/embeddinggemma-2",
+          "name": "google/embeddinggemma-2",
+          "repo_id": "google/embeddinggemma-2",
+          "type": "hf.feature_extraction"
+        },
         {
           "allow_patterns": [
             "*.safetensors",
@@ -2674,9 +2813,21 @@
       ],
       "recommended_models": [
         {
+          "id": "Qwen/Qwen3.8-27B",
+          "name": "Qwen/Qwen3.8-27B",
+          "repo_id": "Qwen/Qwen3.8-27B",
+          "type": "hf.image_text_to_text"
+        },
+        {
           "id": "Qwen/Qwen3.6-27B",
           "name": "Qwen/Qwen3.6-27B",
           "repo_id": "Qwen/Qwen3.6-27B",
+          "type": "hf.image_text_to_text"
+        },
+        {
+          "id": "openbmb/MiniCPM-V-4.7-1B",
+          "name": "openbmb/MiniCPM-V-4.7-1B",
+          "repo_id": "openbmb/MiniCPM-V-4.7-1B",
           "type": "hf.image_text_to_text"
         },
         {
@@ -4867,6 +5018,150 @@
         }
       ],
       "title": "Qwen Image Edit"
+    },
+    {
+      "basic_fields": [
+        "model",
+        "images",
+        "prompt",
+        "true_cfg_scale"
+      ],
+      "body": "content_card",
+      "description": "Edits images with a text instruction using Qwen-Image-Edit 2509 or 2511, with up to three input images.\n    image, editing, multi-image, qwen, consistency, text-editing\n\n    Use cases:\n    - Edit a photo while keeping people and products consistent\n    - Combine a person and a product, or two people, from separate images\n    - Change text, materials and lighting in an image\n    - Run the community LoRAs built for Qwen-Image-Edit-2511, such as multiple-angle views",
+      "input_fields": [
+        "prompt",
+        "negative_prompt"
+      ],
+      "namespace": "huggingface.image_to_image",
+      "node_type": "huggingface.image_to_image.QwenImageEditPlus",
+      "outputs": [
+        {
+          "name": "output",
+          "type": {
+            "type": "image"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "default": {
+            "allow_patterns": null,
+            "ignore_patterns": null,
+            "path": null,
+            "repo_id": "Qwen/Qwen-Image-Edit-2511",
+            "type": "hf.qwen_image_edit",
+            "variant": null
+          },
+          "description": "The Qwen-Image-Edit Plus model (2509 or 2511).",
+          "name": "model",
+          "title": "Model",
+          "type": {
+            "type": "hf.qwen_image_edit"
+          }
+        },
+        {
+          "default": [],
+          "description": "One to three input images. Refer to them in the prompt as image 1, image 2 and image 3.",
+          "name": "images",
+          "title": "Images",
+          "type": {
+            "type": "list",
+            "type_args": [
+              {
+                "type": "image"
+              }
+            ]
+          }
+        },
+        {
+          "default": "Change the object's color to blue",
+          "description": "The edit to apply to the input images.",
+          "name": "prompt",
+          "title": "Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": "",
+          "description": "Text describing what should not appear in the edited image.",
+          "name": "negative_prompt",
+          "title": "Negative Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": 40,
+          "description": "Number of denoising steps.",
+          "max": 100.0,
+          "min": 1.0,
+          "name": "num_inference_steps",
+          "title": "Num Inference Steps",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 4.0,
+          "description": "Guidance scale. Higher values follow the prompt more closely.",
+          "max": 20.0,
+          "min": 1.0,
+          "name": "true_cfg_scale",
+          "title": "True Cfg Scale",
+          "type": {
+            "type": "float"
+          }
+        },
+        {
+          "default": -1,
+          "description": "Seed for the random number generator. Use -1 for a random seed.",
+          "min": -1.0,
+          "name": "seed",
+          "title": "Seed",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": true,
+          "description": "Offload model components to CPU to reduce VRAM usage.",
+          "name": "enable_cpu_offload",
+          "title": "Enable Cpu Offload",
+          "type": {
+            "type": "bool"
+          }
+        }
+      ],
+      "recommended_models": [
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "Qwen/Qwen-Image-Edit-2511",
+          "name": "Qwen/Qwen-Image-Edit-2511",
+          "repo_id": "Qwen/Qwen-Image-Edit-2511",
+          "type": "hf.qwen_image_edit"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "Qwen/Qwen-Image-Edit-2509",
+          "name": "Qwen/Qwen-Image-Edit-2509",
+          "repo_id": "Qwen/Qwen-Image-Edit-2509",
+          "type": "hf.qwen_image_edit"
+        }
+      ],
+      "title": "Qwen Image Edit Plus"
     },
     {
       "basic_fields": [
@@ -17385,9 +17680,230 @@
           "name": "black-forest-labs/FLUX.2-klein-base-9B",
           "repo_id": "black-forest-labs/FLUX.2-klein-base-9B",
           "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "black-forest-labs/FLUX.2-klein-9B",
+          "name": "black-forest-labs/FLUX.2-klein-9B",
+          "repo_id": "black-forest-labs/FLUX.2-klein-9B",
+          "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "black-forest-labs/FLUX.2-klein-4B",
+          "name": "black-forest-labs/FLUX.2-klein-4B",
+          "repo_id": "black-forest-labs/FLUX.2-klein-4B",
+          "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "black-forest-labs/FLUX.2-klein-base-4B",
+          "name": "black-forest-labs/FLUX.2-klein-base-4B",
+          "repo_id": "black-forest-labs/FLUX.2-klein-base-4B",
+          "type": "hf.text_to_image"
         }
       ],
       "title": "FLUX.2 Klein"
+    },
+    {
+      "basic_fields": [
+        "model",
+        "prompt",
+        "images",
+        "width",
+        "height"
+      ],
+      "body": "content_card",
+      "description": "Generates and edits images with Black Forest Labs' FLUX.3 Image Klein.\n    image, generation, editing, AI, text-to-image, image-to-image, flux, flux3, klein, multi-reference\n\n    Use cases:\n    - Generate images from a prompt in 16 steps with the distilled checkpoint\n    - Edit a photo with a text instruction by passing it as a reference image\n    - Compose a scene from up to 10 reference images\n    - Fine-tune or research with the undistilled Klein Base (50 steps, guidance)\n\n    **Note:** FLUX Kommunity License: non-commercial use, and commercial use for\n    organisations under US$5M annual revenue. The repositories are gated. Peak\n    VRAM is about 31GB at 1024x1024 in bfloat16, so CPU offload is on by default.",
+      "input_fields": [
+        "prompt"
+      ],
+      "namespace": "huggingface.text_to_image",
+      "node_type": "huggingface.text_to_image.Flux3Klein",
+      "outputs": [
+        {
+          "name": "output",
+          "type": {
+            "type": "image"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "default": {
+            "allow_patterns": null,
+            "ignore_patterns": null,
+            "path": null,
+            "repo_id": "black-forest-labs/flux-3-image-klein",
+            "type": "hf.text_to_image",
+            "variant": null
+          },
+          "description": "The FLUX.3 Klein checkpoint. Klein is distilled (16 steps, no guidance); Klein Base is not.",
+          "name": "model",
+          "title": "Model",
+          "type": {
+            "type": "hf.text_to_image"
+          }
+        },
+        {
+          "default": "A cat holding a sign that says hello world",
+          "description": "Text description of the image, or the edit to apply to the reference images.",
+          "name": "prompt",
+          "title": "Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": [],
+          "description": "Optional reference images (up to 10). Leave empty for text-to-image.",
+          "name": "images",
+          "title": "Images",
+          "type": {
+            "type": "list",
+            "type_args": [
+              {
+                "type": "image"
+              }
+            ]
+          }
+        },
+        {
+          "default": 0,
+          "description": "Output width in pixels. 0 uses the first reference image's width, or 1024 without references.",
+          "max": 2048.0,
+          "min": 0.0,
+          "name": "width",
+          "title": "Width",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 0,
+          "description": "Output height in pixels. 0 uses the first reference image's height, or 1024 without references.",
+          "max": 2048.0,
+          "min": 0.0,
+          "name": "height",
+          "title": "Height",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 16,
+          "description": "Denoising steps. 16 for Klein, 50 for Klein Base.",
+          "max": 100.0,
+          "min": 1.0,
+          "name": "num_inference_steps",
+          "title": "Num Inference Steps",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": -1.0,
+          "description": "Guidance for Klein Base (3.5 by default). -1 keeps the checkpoint's own setting; Klein ignores it.",
+          "max": 20.0,
+          "min": -1.0,
+          "name": "guidance_scale",
+          "title": "Guidance Scale",
+          "type": {
+            "type": "float"
+          }
+        },
+        {
+          "default": false,
+          "description": "Expand the prompt with the 9B FLUX.3 prompt upsampler first, as the official pipeline does. Adds about 28GB and needs flux-3-image-klein-pup downloaded.",
+          "name": "upsample_prompt",
+          "title": "Upsample Prompt",
+          "type": {
+            "type": "bool"
+          }
+        },
+        {
+          "default": -1,
+          "description": "Random seed for reproducible generation. Use -1 for random.",
+          "min": -1.0,
+          "name": "seed",
+          "title": "Seed",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": true,
+          "description": "Move components on and off the GPU as the pipeline reaches them.",
+          "name": "enable_cpu_offload",
+          "title": "Enable Cpu Offload",
+          "type": {
+            "type": "bool"
+          }
+        }
+      ],
+      "recommended_models": [
+        {
+          "allow_patterns": [
+            "text_encoder/*",
+            "tokenizer/*",
+            "transformer/*",
+            "vae/*",
+            "scheduler/*",
+            "*.json"
+          ],
+          "id": "black-forest-labs/flux-3-image-klein",
+          "name": "black-forest-labs/flux-3-image-klein",
+          "repo_id": "black-forest-labs/flux-3-image-klein",
+          "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "text_encoder/*",
+            "tokenizer/*",
+            "transformer/*",
+            "vae/*",
+            "scheduler/*",
+            "*.json"
+          ],
+          "id": "black-forest-labs/flux-3-image-klein-base",
+          "name": "black-forest-labs/flux-3-image-klein-base",
+          "repo_id": "black-forest-labs/flux-3-image-klein-base",
+          "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json",
+            "**/*.jinja"
+          ],
+          "id": "black-forest-labs/flux-3-image-klein-pup",
+          "name": "black-forest-labs/flux-3-image-klein-pup",
+          "repo_id": "black-forest-labs/flux-3-image-klein-pup",
+          "type": "hf.text_to_image"
+        }
+      ],
+      "title": "FLUX.3 Klein"
     },
     {
       "basic_fields": [
@@ -17821,6 +18337,159 @@
     },
     {
       "basic_fields": [
+        "model",
+        "prompt",
+        "width",
+        "height",
+        "num_inference_steps"
+      ],
+      "body": "content_card",
+      "description": "Generates images from text prompts using Krea 2.\n    image, generation, AI, text-to-image, krea, photorealistic, turbo\n\n    Use cases:\n    - Generate photorealistic and aesthetic images in 8 steps with Krea 2 Turbo\n    - Use Krea 2 Raw, the checkpoint before post-training, with guidance and negative prompts\n    - Run a base model that many community LoRAs and finetunes target\n\n    **Note:** Both repositories are gated: accept the Krea 2 Community License on\n    Hugging Face and set HF_TOKEN before downloading.",
+      "input_fields": [
+        "prompt",
+        "negative_prompt"
+      ],
+      "namespace": "huggingface.text_to_image",
+      "node_type": "huggingface.text_to_image.Krea2",
+      "outputs": [
+        {
+          "name": "output",
+          "type": {
+            "type": "image"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "default": {
+            "allow_patterns": null,
+            "ignore_patterns": null,
+            "path": null,
+            "repo_id": "krea/Krea-2-Turbo",
+            "type": "hf.text_to_image",
+            "variant": null
+          },
+          "description": "The Krea 2 model to use for image generation.",
+          "name": "model",
+          "title": "Model",
+          "type": {
+            "type": "hf.text_to_image"
+          }
+        },
+        {
+          "default": "A fox in the snow",
+          "description": "Text description of the image to generate.",
+          "name": "prompt",
+          "title": "Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": "",
+          "description": "Describe what to avoid in the image. Only used when guidance_scale is above 0.",
+          "name": "negative_prompt",
+          "title": "Negative Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": 1024,
+          "description": "Output image width in pixels. Should be a multiple of 16.",
+          "max": 2048.0,
+          "min": 256.0,
+          "name": "width",
+          "title": "Width",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 1024,
+          "description": "Output image height in pixels. Should be a multiple of 16.",
+          "max": 2048.0,
+          "min": 256.0,
+          "name": "height",
+          "title": "Height",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 8,
+          "description": "Denoising steps. 8 for Krea 2 Turbo, about 28 for Krea 2 Raw.",
+          "max": 100.0,
+          "min": 1.0,
+          "name": "num_inference_steps",
+          "title": "Num Inference Steps",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 0.0,
+          "description": "How strongly to follow the prompt. 0 for Krea 2 Turbo, about 4.5 for Krea 2 Raw.",
+          "max": 20.0,
+          "min": 0.0,
+          "name": "guidance_scale",
+          "title": "Guidance Scale",
+          "type": {
+            "type": "float"
+          }
+        },
+        {
+          "default": -1,
+          "description": "Random seed for reproducible generation. Use -1 for random.",
+          "min": -1.0,
+          "name": "seed",
+          "title": "Seed",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": true,
+          "description": "Offload model components to CPU to reduce VRAM usage.",
+          "name": "enable_cpu_offload",
+          "title": "Enable Cpu Offload",
+          "type": {
+            "type": "bool"
+          }
+        }
+      ],
+      "recommended_models": [
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "krea/Krea-2-Turbo",
+          "name": "krea/Krea-2-Turbo",
+          "repo_id": "krea/Krea-2-Turbo",
+          "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "krea/Krea-2-Raw",
+          "name": "krea/Krea-2-Raw",
+          "repo_id": "krea/Krea-2-Raw",
+          "type": "hf.text_to_image"
+        }
+      ],
+      "title": "Krea 2"
+    },
+    {
+      "basic_fields": [
         "repo_id"
       ],
       "description": "Loads and validates a Hugging Face text-to-image model for use in downstream nodes.\n    model-loader, text-to-image, pipeline\n\n    Use cases:\n    - Pre-load text-to-image models before running pipelines\n    - Validate model availability and compatibility\n    - Configure model settings for Text2Image processing",
@@ -18116,6 +18785,184 @@
         }
       ],
       "title": "Qwen-Image"
+    },
+    {
+      "basic_fields": [
+        "model",
+        "prompt",
+        "images",
+        "width",
+        "height"
+      ],
+      "body": "content_card",
+      "description": "Generates or edits images from a prompt and optional reference images using Qwen-Image 2.1.\n    image, generation, editing, AI, text-to-image, image-to-image, qwen, text-rendering\n\n    Use cases:\n    - Render posters, slides and infographics with long, legible text\n    - Edit a photo with a text instruction by passing it as a reference image\n    - Combine several reference images into one composition\n    - Generate in 8 steps with Qwen-Image 2.1 Turbo\n\n    **Note:** Both checkpoints ship their own sampling schedule, which sets the\n    number of steps. `num_inference_steps` only applies to a model without one.\n    Qwen Research License.",
+      "input_fields": [
+        "prompt",
+        "negative_prompt"
+      ],
+      "namespace": "huggingface.text_to_image",
+      "node_type": "huggingface.text_to_image.QwenImage21",
+      "outputs": [
+        {
+          "name": "output",
+          "type": {
+            "type": "image"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "default": {
+            "allow_patterns": null,
+            "ignore_patterns": null,
+            "path": null,
+            "repo_id": "Qwen/Qwen-Image-2.1-Turbo",
+            "type": "hf.text_to_image",
+            "variant": null
+          },
+          "description": "The Qwen-Image 2.1 model to use.",
+          "name": "model",
+          "title": "Model",
+          "type": {
+            "type": "hf.text_to_image"
+          }
+        },
+        {
+          "default": "A cat holding a sign that says hello world",
+          "description": "Text description of the image to generate, or the edit to apply to the reference images.",
+          "name": "prompt",
+          "title": "Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": [],
+          "description": "Optional reference images. Leave empty for text-to-image; add one or more to edit or combine them.",
+          "name": "images",
+          "title": "Images",
+          "type": {
+            "type": "list",
+            "type_args": [
+              {
+                "type": "image"
+              }
+            ]
+          }
+        },
+        {
+          "default": "",
+          "description": "Describe what to avoid. Only used when true_cfg_scale is above 1.",
+          "name": "negative_prompt",
+          "title": "Negative Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": 0,
+          "description": "Output width in pixels. 0 derives it from output_resolution and the first reference image.",
+          "max": 3072.0,
+          "min": 0.0,
+          "name": "width",
+          "title": "Width",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 0,
+          "description": "Output height in pixels. 0 derives it from output_resolution and the first reference image.",
+          "max": 3072.0,
+          "min": 0.0,
+          "name": "height",
+          "title": "Height",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 2048,
+          "description": "Target side length used when width or height is 0, and to resize reference images.",
+          "max": 3072.0,
+          "min": 512.0,
+          "name": "output_resolution",
+          "title": "Output Resolution",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 40,
+          "description": "Denoising steps for a model without its own schedule. Both official checkpoints ignore it.",
+          "max": 100.0,
+          "min": 1.0,
+          "name": "num_inference_steps",
+          "title": "Num Inference Steps",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 1.0,
+          "description": "Classifier-free guidance. Qwen-Image 2.1 is sampled without guidance (1.0).",
+          "max": 10.0,
+          "min": 1.0,
+          "name": "true_cfg_scale",
+          "title": "True Cfg Scale",
+          "type": {
+            "type": "float"
+          }
+        },
+        {
+          "default": -1,
+          "description": "Random seed for reproducible generation. Use -1 for random.",
+          "min": -1.0,
+          "name": "seed",
+          "title": "Seed",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": true,
+          "description": "Offload model components to CPU to reduce VRAM usage.",
+          "name": "enable_cpu_offload",
+          "title": "Enable Cpu Offload",
+          "type": {
+            "type": "bool"
+          }
+        }
+      ],
+      "recommended_models": [
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "Qwen/Qwen-Image-2.1-Turbo",
+          "name": "Qwen/Qwen-Image-2.1-Turbo",
+          "repo_id": "Qwen/Qwen-Image-2.1-Turbo",
+          "type": "hf.text_to_image"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "*.json"
+          ],
+          "id": "Qwen/Qwen-Image-2.1",
+          "name": "Qwen/Qwen-Image-2.1",
+          "repo_id": "Qwen/Qwen-Image-2.1",
+          "type": "hf.text_to_image"
+        }
+      ],
+      "title": "Qwen-Image 2.1"
     },
     {
       "basic_fields": [
@@ -20646,6 +21493,280 @@
         }
       ],
       "title": "Kandinsky 5.0 Video"
+    },
+    {
+      "basic_fields": [
+        "model",
+        "prompt",
+        "image",
+        "num_frames",
+        "height",
+        "width"
+      ],
+      "body": "content_card",
+      "description": "Generates a video with a synchronized soundtrack from a prompt and an optional first frame using Kandinsky 6.0.\n    video, audio, generation, AI, text-to-video, image-to-video, kandinsky, soundtrack\n\n    Use cases:\n    - Create 5-second clips with matching 44 kHz audio from a text prompt\n    - Animate a still image that becomes the first frame\n    - Generate silent video faster by turning off sample_audio\n    - Run the 3B Lite model on a single consumer GPU with CPU offload\n\n    **Note:** Distilled checkpoints use 10 steps and guidance 1.0; the full\n    checkpoints use 50 steps and guidance 5.0. MIT license.",
+      "input_fields": [
+        "prompt",
+        "image",
+        "negative_prompt"
+      ],
+      "namespace": "huggingface.text_to_video",
+      "node_type": "huggingface.text_to_video.Kandinsky6Video",
+      "outputs": [
+        {
+          "name": "video",
+          "type": {
+            "type": "video"
+          }
+        },
+        {
+          "name": "audio",
+          "type": {
+            "type": "audio"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "default": {
+            "allow_patterns": null,
+            "ignore_patterns": null,
+            "path": null,
+            "repo_id": "kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers",
+            "type": "hf.text_to_video",
+            "variant": null
+          },
+          "description": "The Kandinsky 6.0 model to use.",
+          "name": "model",
+          "title": "Model",
+          "type": {
+            "type": "hf.text_to_video"
+          }
+        },
+        {
+          "default": "A cat and a dog baking a cake together in a kitchen.",
+          "description": "Description of the video and its sound. With an image, describe what happens next.",
+          "name": "prompt",
+          "title": "Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": {
+            "asset_id": null,
+            "data": null,
+            "metadata": null,
+            "type": "image",
+            "uri": ""
+          },
+          "description": "Optional first frame. It is resized and center-cropped to width x height.",
+          "name": "image",
+          "title": "Image",
+          "type": {
+            "type": "image"
+          }
+        },
+        {
+          "default": "",
+          "description": "Describe what to avoid. Only used when guidance_scale is above 1.",
+          "name": "negative_prompt",
+          "title": "Negative Prompt",
+          "type": {
+            "type": "str"
+          }
+        },
+        {
+          "default": 121,
+          "description": "Frames to generate. 121 is 5 seconds at 24 fps, what the 5s checkpoints are trained on.",
+          "max": 241.0,
+          "min": 9.0,
+          "name": "num_frames",
+          "title": "Num Frames",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 480,
+          "description": "Output video height in pixels.",
+          "max": 1280.0,
+          "min": 256.0,
+          "name": "height",
+          "title": "Height",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 864,
+          "description": "Output video width in pixels.",
+          "max": 1280.0,
+          "min": 256.0,
+          "name": "width",
+          "title": "Width",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 10,
+          "description": "Denoising steps. 10 for distilled checkpoints, 50 for the others.",
+          "max": 100.0,
+          "min": 1.0,
+          "name": "num_inference_steps",
+          "title": "Num Inference Steps",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": 1.0,
+          "description": "How strongly to follow the prompt. 1.0 for distilled checkpoints, 5.0 for the others.",
+          "max": 20.0,
+          "min": 1.0,
+          "name": "guidance_scale",
+          "title": "Guidance Scale",
+          "type": {
+            "type": "float"
+          }
+        },
+        {
+          "default": 24,
+          "description": "Frame rate the clip is generated and saved at.",
+          "max": 60.0,
+          "min": 1.0,
+          "name": "fps",
+          "title": "Fps",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": true,
+          "description": "Generate the soundtrack. Turn off for silent video, which is faster.",
+          "name": "sample_audio",
+          "title": "Sample Audio",
+          "type": {
+            "type": "bool"
+          }
+        },
+        {
+          "default": false,
+          "description": "Expand a short prompt with the Qwen2.5-VL text encoder first. Adds latency, no extra weights.",
+          "name": "expand_prompt",
+          "title": "Expand Prompt",
+          "type": {
+            "type": "bool"
+          }
+        },
+        {
+          "default": -1,
+          "description": "Random seed for reproducible generation. Use -1 for random.",
+          "min": -1.0,
+          "name": "seed",
+          "title": "Seed",
+          "type": {
+            "type": "int"
+          }
+        },
+        {
+          "default": true,
+          "description": "Offload model components to CPU to reduce VRAM usage.",
+          "name": "enable_cpu_offload",
+          "title": "Enable Cpu Offload",
+          "type": {
+            "type": "bool"
+          }
+        }
+      ],
+      "recommended_models": [
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "**/*.jinja",
+            "*.json"
+          ],
+          "id": "kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers",
+          "name": "kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers",
+          "repo_id": "kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers",
+          "type": "hf.text_to_video"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "**/*.jinja",
+            "*.json"
+          ],
+          "id": "kandinskylab/Kandinsky-6.0-Lite-5s-Diffusers",
+          "name": "kandinskylab/Kandinsky-6.0-Lite-5s-Diffusers",
+          "repo_id": "kandinskylab/Kandinsky-6.0-Lite-5s-Diffusers",
+          "type": "hf.text_to_video"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "**/*.jinja",
+            "*.json"
+          ],
+          "id": "kandinskylab/Kandinsky-6.0-Lite-pretrain-5s-Diffusers",
+          "name": "kandinskylab/Kandinsky-6.0-Lite-pretrain-5s-Diffusers",
+          "repo_id": "kandinskylab/Kandinsky-6.0-Lite-pretrain-5s-Diffusers",
+          "type": "hf.text_to_video"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "**/*.jinja",
+            "*.json"
+          ],
+          "id": "kandinskylab/Kandinsky-6.0-Pro-distill-5s-Diffusers",
+          "name": "kandinskylab/Kandinsky-6.0-Pro-distill-5s-Diffusers",
+          "repo_id": "kandinskylab/Kandinsky-6.0-Pro-distill-5s-Diffusers",
+          "type": "hf.text_to_video"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "**/*.jinja",
+            "*.json"
+          ],
+          "id": "kandinskylab/Kandinsky-6.0-Pro-5s-Diffusers",
+          "name": "kandinskylab/Kandinsky-6.0-Pro-5s-Diffusers",
+          "repo_id": "kandinskylab/Kandinsky-6.0-Pro-5s-Diffusers",
+          "type": "hf.text_to_video"
+        },
+        {
+          "allow_patterns": [
+            "**/*.safetensors",
+            "**/*.json",
+            "**/*.txt",
+            "**/*.model",
+            "**/*.jinja",
+            "*.json"
+          ],
+          "id": "kandinskylab/Kandinsky-6.0-Pro-pretrain-5s-Diffusers",
+          "name": "kandinskylab/Kandinsky-6.0-Pro-pretrain-5s-Diffusers",
+          "repo_id": "kandinskylab/Kandinsky-6.0-Pro-pretrain-5s-Diffusers",
+          "type": "hf.text_to_video"
+        }
+      ],
+      "title": "Kandinsky 6.0 Video"
     },
     {
       "basic_fields": [

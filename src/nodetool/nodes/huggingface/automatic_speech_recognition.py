@@ -383,6 +383,194 @@ class Whisper(HuggingFacePipelineNode):
         }
 
 
+# Model types the transformers ASR pipeline decodes end to end (transducers,
+# CTC). Audio-LLM transcribers need their processor's own request format.
+QWEN3_ASR_MODEL_TYPE = "qwen3_asr"
+COHERE_ASR_MODEL_TYPE = "cohere_asr"
+SPEECH_TO_TEXT_SAMPLE_RATE = 16_000
+_SPEECH_TO_TEXT_ALLOW_PATTERNS = ["*.safetensors", "*.json", "*.txt", "*.model", "*.jinja"]
+
+
+def speech_to_text_backend(model_type: str) -> str:
+    """Which code path transcribes with a model of this ``config.model_type``."""
+    if model_type == QWEN3_ASR_MODEL_TYPE:
+        return "qwen3_asr"
+    if model_type == COHERE_ASR_MODEL_TYPE:
+        return "cohere_asr"
+    return "pipeline"
+
+
+class SpeechToText(HuggingFacePipelineNode):
+    """
+    Transcribes speech to text with recent open ASR models: NVIDIA Parakeet, Qwen3-ASR and Cohere Transcribe.
+    asr, automatic-speech-recognition, speech-to-text, transcribe, parakeet, qwen3-asr, cohere, audio
+
+    Use cases:
+    - Transcribe long recordings quickly with Parakeet TDT 0.6B v3 (25 European languages)
+    - Transcribe Chinese, its dialects and 30 languages with Qwen3-ASR
+    - Bias the transcript toward names and jargon with a Qwen3-ASR context prompt
+    - Transcribe 14 languages with Cohere Transcribe
+
+    **Note:** Parakeet detects the language itself. Cohere Transcribe needs the
+    language set. Qwen3-ASR detects it when language is empty. Cohere Transcribe
+    is gated: accept its terms on Hugging Face and set HF_TOKEN.
+    """
+
+    model: HFAutomaticSpeechRecognition = Field(
+        default=HFAutomaticSpeechRecognition(repo_id="nvidia/parakeet-tdt-0.6b-v3"),
+        title="Model",
+        description="The speech recognition model to use.",
+    )
+    audio: AudioRef = Field(
+        default=AudioRef(),
+        title="Audio Input",
+        description="The audio to transcribe.",
+    )
+    language: str = Field(
+        default="",
+        description=(
+            "Language of the audio as an ISO code such as 'en' or 'de'. Required by Cohere Transcribe, "
+            "optional for Qwen3-ASR, ignored by Parakeet."
+        ),
+    )
+    context: str = Field(
+        default="",
+        description="Qwen3-ASR only: names, terms or phrases to bias the transcription toward.",
+    )
+    max_new_tokens: int = Field(
+        default=1024,
+        description="Upper bound on generated tokens for Qwen3-ASR and Cohere Transcribe.",
+        ge=16,
+        le=8192,
+    )
+
+    _pipeline: Any = None
+    _processor: Any = None
+    _backend: str = "pipeline"
+
+    @classmethod
+    def get_title(cls) -> str:
+        return "Speech To Text"
+
+    @classmethod
+    def get_basic_fields(cls):
+        return ["model", "audio", "language"]
+
+    @classmethod
+    def get_recommended_models(cls) -> list[HuggingFaceModel]:
+        return [
+            HFAutomaticSpeechRecognition(
+                repo_id="nvidia/parakeet-tdt-0.6b-v3",
+                allow_patterns=_SPEECH_TO_TEXT_ALLOW_PATTERNS,
+            ),
+            HFAutomaticSpeechRecognition(
+                repo_id="Qwen/Qwen3-ASR-1.7B-hf",
+                allow_patterns=_SPEECH_TO_TEXT_ALLOW_PATTERNS,
+            ),
+            HFAutomaticSpeechRecognition(
+                repo_id="CohereLabs/cohere-transcribe-03-2026",
+                allow_patterns=_SPEECH_TO_TEXT_ALLOW_PATTERNS,
+            ),
+        ]
+
+    def required_inputs(self):
+        return ["audio"]
+
+    def get_model_id(self) -> str:
+        return self.model.repo_id or "nvidia/parakeet-tdt-0.6b-v3"
+
+    async def preload_model(self, context: ProcessingContext):
+        import torch
+        from transformers import AutoConfig, AutoProcessor
+
+        model_id = self.get_model_id()
+        config = AutoConfig.from_pretrained(model_id)
+        self._backend = speech_to_text_backend(config.model_type)
+        torch_dtype = (
+            torch.bfloat16 if str(context.device).startswith("cuda") else torch.float32
+        )
+
+        if self._backend == "pipeline":
+            self._pipeline = await self.load_pipeline(
+                context=context,
+                pipeline_task="automatic-speech-recognition",
+                model_id=model_id,
+                torch_dtype=torch_dtype,
+                device=context.device,
+            )
+            return
+
+        if self._backend == "qwen3_asr":
+            from transformers import AutoModelForMultimodalLM as model_class
+        else:
+            from transformers import AutoModelForSpeechSeq2Seq as model_class
+
+        self._pipeline = await self.load_model(
+            context=context,
+            model_class=model_class,
+            model_id=model_id,
+            torch_dtype=torch_dtype,
+        )
+        self._processor = AutoProcessor.from_pretrained(model_id)
+
+    async def move_to_device(self, device: str):
+        if self._pipeline is None:
+            return
+        model = getattr(self._pipeline, "model", self._pipeline)
+        model.to(device)
+
+    def _transcribe_with_processor(self, samples: Any) -> str:
+        import torch
+
+        model = self._pipeline
+        processor = self._processor
+        if self._backend == "qwen3_asr":
+            inputs = processor.apply_transcription_request(
+                audio=samples,
+                language=self.language or None,
+                prompt=self.context or None,
+            )
+        else:
+            if not self.language:
+                raise ValueError(
+                    "Cohere Transcribe needs the language of the audio, such as 'en'."
+                )
+            inputs = processor(
+                samples,
+                language=self.language,
+                sampling_rate=SPEECH_TO_TEXT_SAMPLE_RATE,
+                return_tensors="pt",
+            )
+        inputs = inputs.to(model.device, dtype=model.dtype)
+
+        with torch.inference_mode():
+            output_ids = model.generate(**inputs, max_new_tokens=self.max_new_tokens)
+
+        if self._backend == "qwen3_asr":
+            generated = output_ids[:, inputs["input_ids"].shape[1] :]
+            return processor.decode(generated, return_format="transcription_only")[0]
+        text = processor.decode(output_ids, skip_special_tokens=True)
+        return text[0] if isinstance(text, list) else text
+
+    async def process(self, context: ProcessingContext) -> str:
+        import asyncio
+
+        if self._pipeline is None:
+            raise ValueError("Model not initialized")
+
+        samples, _, _ = await context.audio_to_numpy(
+            self.audio, sample_rate=SPEECH_TO_TEXT_SAMPLE_RATE
+        )
+
+        if self._backend == "pipeline":
+            result = await self.run_pipeline_in_thread(samples)
+            text = result.get("text", "") if isinstance(result, dict) else str(result)
+        else:
+            text = await asyncio.to_thread(self._transcribe_with_processor, samples)
+
+        run_gc("After speech-to-text inference", log_before_after=False)
+        return text.strip()
+
 class ChunksToSRT(BaseNode):
     """
     Converts Whisper audio chunks to SubRip Subtitle (SRT) format for video captioning.

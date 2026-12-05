@@ -1940,6 +1940,224 @@ class Kandinsky5Video(HuggingFacePipelineNode):
         return await video_from_frames(context, frames, fps=self.fps)
 
 
+KANDINSKY_6_LITE_DISTILL_REPO_ID = "kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers"
+
+
+class Kandinsky6Video(HuggingFacePipelineNode):
+    """
+    Generates a video with a synchronized soundtrack from a prompt and an optional first frame using Kandinsky 6.0.
+    video, audio, generation, AI, text-to-video, image-to-video, kandinsky, soundtrack
+
+    Use cases:
+    - Create 5-second clips with matching 44 kHz audio from a text prompt
+    - Animate a still image that becomes the first frame
+    - Generate silent video faster by turning off sample_audio
+    - Run the 3B Lite model on a single consumer GPU with CPU offload
+
+    **Note:** Distilled checkpoints use 10 steps and guidance 1.0; the full
+    checkpoints use 50 steps and guidance 5.0. MIT license.
+    """
+
+    model: HFTextToVideo = Field(
+        default=HFTextToVideo(repo_id=KANDINSKY_6_LITE_DISTILL_REPO_ID),
+        description="The Kandinsky 6.0 model to use.",
+    )
+    prompt: str = Field(
+        default="A cat and a dog baking a cake together in a kitchen.",
+        description="Description of the video and its sound. With an image, describe what happens next.",
+    )
+    image: ImageRef = Field(
+        default=ImageRef(),
+        description="Optional first frame. It is resized and center-cropped to width x height.",
+    )
+    negative_prompt: str = Field(
+        default="",
+        description="Describe what to avoid. Only used when guidance_scale is above 1.",
+    )
+    num_frames: int = Field(
+        default=121,
+        description="Frames to generate. 121 is 5 seconds at 24 fps, what the 5s checkpoints are trained on.",
+        ge=9,
+        le=241,
+    )
+    height: int = Field(
+        default=480,
+        description="Output video height in pixels.",
+        ge=256,
+        le=1280,
+    )
+    width: int = Field(
+        default=864,
+        description="Output video width in pixels.",
+        ge=256,
+        le=1280,
+    )
+    num_inference_steps: int = Field(
+        default=10,
+        description="Denoising steps. 10 for distilled checkpoints, 50 for the others.",
+        ge=1,
+        le=100,
+    )
+    guidance_scale: float = Field(
+        default=1.0,
+        description="How strongly to follow the prompt. 1.0 for distilled checkpoints, 5.0 for the others.",
+        ge=1.0,
+        le=20.0,
+    )
+    fps: int = Field(
+        default=24,
+        description="Frame rate the clip is generated and saved at.",
+        ge=1,
+        le=60,
+    )
+    sample_audio: bool = Field(
+        default=True,
+        description="Generate the soundtrack. Turn off for silent video, which is faster.",
+    )
+    expand_prompt: bool = Field(
+        default=False,
+        description="Expand a short prompt with the Qwen2.5-VL text encoder first. Adds latency, no extra weights.",
+    )
+    seed: int = Field(
+        default=-1,
+        description="Random seed for reproducible generation. Use -1 for random.",
+        ge=-1,
+    )
+    enable_cpu_offload: bool = Field(
+        default=True,
+        description="Offload model components to CPU to reduce VRAM usage.",
+    )
+
+    _pipeline: Any = None
+
+    class OutputType(TypedDict):
+        video: VideoRef
+        audio: AudioRef
+
+    @classmethod
+    def get_recommended_models(cls) -> list[HuggingFaceModel]:
+        def _m(repo: str) -> HFTextToVideo:
+            return HFTextToVideo(
+                repo_id=repo, allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS
+            )
+
+        return [
+            # Lite (3B): distilled for 10 steps, then the full and pretrain checkpoints.
+            _m(KANDINSKY_6_LITE_DISTILL_REPO_ID),
+            _m("kandinskylab/Kandinsky-6.0-Lite-5s-Diffusers"),
+            _m("kandinskylab/Kandinsky-6.0-Lite-pretrain-5s-Diffusers"),
+            # Pro: higher quality, needs CPU offload on a single GPU.
+            _m("kandinskylab/Kandinsky-6.0-Pro-distill-5s-Diffusers"),
+            _m("kandinskylab/Kandinsky-6.0-Pro-5s-Diffusers"),
+            _m("kandinskylab/Kandinsky-6.0-Pro-pretrain-5s-Diffusers"),
+        ]
+
+    @classmethod
+    def get_title(cls) -> str:
+        return "Kandinsky 6.0 Video"
+
+    @classmethod
+    def get_basic_fields(cls) -> list[str]:
+        return ["model", "prompt", "image", "num_frames", "height", "width"]
+
+    def get_model_id(self) -> str:
+        return self.model.repo_id or KANDINSKY_6_LITE_DISTILL_REPO_ID
+
+    async def preload_model(self, context: ProcessingContext):
+        from diffusers.pipelines.kandinsky6.pipeline_kandinsky6_ti2va import (
+            Kandinsky6TI2VAPipeline,
+        )
+
+        if not await HF_FAST_CACHE.resolve(self.get_model_id(), "model_index.json"):
+            raise ValueError(
+                f"Model {self.get_model_id()} must be downloaded first from the recommended models"
+            )
+
+        self._pipeline = await self.load_model(
+            context=context,
+            model_class=Kandinsky6TI2VAPipeline,
+            model_id=self.get_model_id(),
+            torch_dtype=available_torch_dtype(),
+            device="cpu",
+            local_files_only=True,
+        )
+        maybe_enable_cpu_offload(self._pipeline, self.enable_cpu_offload)
+
+    async def move_to_device(self, device: str):
+        # On MPS we skip offload and load fully onto the device, so move here.
+        if self._pipeline is not None and (
+            not self.enable_cpu_offload or is_mps_device()
+        ):
+            move_pipeline_to_device(self._pipeline, device)
+
+    async def process(self, context: ProcessingContext) -> OutputType:
+        if self._pipeline is None:
+            raise ValueError("Pipeline not initialized")
+
+        import torch
+
+        generator = None
+        if self.seed != -1:
+            generator = torch.Generator(device="cpu").manual_seed(self.seed)
+
+        image = None
+        if self.image.is_set():
+            image = (await context.image_to_pil(self.image)).convert("RGB")
+
+        def callback_on_step_end(
+            pipeline: Any, step: int, timestep: int, callback_kwargs: dict
+        ) -> dict:
+            context.post_message(
+                NodeProgress(
+                    node_id=self.id,
+                    progress=step,
+                    total=self.num_inference_steps,
+                )
+            )
+            return callback_kwargs
+
+        output = await self.run_pipeline_in_thread(
+            prompt=self.prompt,
+            image=image,
+            negative_prompt=self.negative_prompt or None,
+            height=self.height,
+            width=self.width,
+            num_frames=self.num_frames,
+            frame_rate=float(self.fps),
+            num_inference_steps=self.num_inference_steps,
+            guidance_scale=self.guidance_scale,
+            generator=generator,
+            sample_audio=self.sample_audio,
+            expand_prompts=self.expand_prompt,
+            callback_on_step_end=callback_on_step_end,
+            callback_on_step_end_tensor_inputs=["latents"],
+        )
+        frames = output.frames[0]
+        run_gc("After Kandinsky 6.0 Video inference", log_before_after=False)
+
+        if output.audio is None:
+            video = await video_from_frames(context, frames, fps=self.fps)
+            return {"video": video, "audio": AudioRef()}
+
+        # `audio` is a (batch, samples) mono waveform; muxing wants (channels, samples).
+        waveform = output.audio[0]
+        if not isinstance(waveform, torch.Tensor):
+            waveform = torch.from_numpy(waveform)
+        waveform = waveform.float().cpu()
+        sample_rate = int(self._pipeline.audio_sample_rate)
+        video = await video_from_frames_with_audio(
+            context,
+            frames,
+            audio=waveform[None],
+            audio_sample_rate=sample_rate,
+            fps=self.fps,
+        )
+        audio = await context.audio_from_numpy(
+            waveform.numpy(), sample_rate, num_channels=1
+        )
+        return {"video": video, "audio": audio}
+
+
 # MiniMax-H3 generates at a fixed 24 fps and its video VAE only decodes frame
 # counts of the form ``17 * n + 5``. The pipeline snaps a request up to the next
 # such count, and the resulting duration has to stay between 5 and 15 seconds —

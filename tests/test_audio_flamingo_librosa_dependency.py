@@ -114,26 +114,36 @@ def _requires_backends_arguments(source: str) -> list[list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def test_load_audio_requires_librosa_when_torchcodec_is_absent():
+def test_load_audio_falls_back_to_a_backend_librosa_brings():
+    """Without torchcodec, load_audio decodes with librosa (transformers < 5.24)
+    or with soundfile and soxr (5.24 on), both of which librosa depends on."""
     source = _source_of("transformers.audio_utils", "load_audio")
-
-    backends = [name for names in _requires_backends_arguments(source) for name in names]
-    assert "librosa" in backends, (
-        "transformers.audio_utils.load_audio no longer has a librosa backend; "
-        "if that ships in the transformers range this package depends on, the "
-        "librosa dependency can go"
-    )
-    assert "is_torchcodec_available" in source, (
+    assert "torchcodec" in source, (
         "load_audio no longer prefers torchcodec -- re-read this file's premise "
         "before trusting the rest of it"
     )
 
+    backends = [name for names in _requires_backends_arguments(source) for name in names]
+    if "librosa" in backends:
+        return
+
+    assert '"soundfile"' in source, (
+        "load_audio falls back to neither librosa nor soundfile; if no decoding "
+        "backend is needed any more, the librosa dependency can go"
+    )
+    from importlib.metadata import requires
+
+    librosa_requirements = {
+        re.split(r"[\[<>=!~; ]", spec.strip(), maxsplit=1)[0].lower()
+        for spec in requires("librosa") or []
+        if "extra ==" not in spec
+    }
+    assert {"soundfile", "soxr"} <= librosa_requirements
+
 
 def test_apply_chat_template_decodes_audio_paths_through_load_audio():
     """The bridge from the node's chat message to load_audio."""
-    source = _source_of(
-        "transformers.processing_utils", "ProcessorMixin", "apply_chat_template"
-    )
+    source = inspect.getsource(pytest.importorskip("transformers.processing_utils"))
     assert "load_audio(" in source
     assert '"path"' in source, (
         "apply_chat_template no longer collects audio parts by 'path', which is "
