@@ -1,3 +1,4 @@
+import inspect
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -315,16 +316,19 @@ def test_fast_denoises_on_four_points_of_each_50_point_grid():
     # The sigmas TaoMate-H3 was distilled on: video shift 12, audio shift 3.
     # shift_provided_sigmas=True is how diffusers 0.44 treats explicit sigmas
     # by default: it shifts them like its own grid.
-    for shift, expected, shifts_explicit in (
-        (12.0, [1.0, 0.96117, 0.85333, 0.0], None),
-        (3.0, [1.0, 0.86087, 0.59259, 0.0], None),
-        (12.0, [1.0, 0.96117, 0.85333, 0.0], True),
-        (3.0, [1.0, 0.86087, 0.59259, 0.0], True),
-        (12.0, [1.0, 0.96117, 0.85333, 0.0], False),
-    ):
-        scheduler = MiniMaxH3Scheduler(
-            shift=shift, shift_provided_sigmas=shifts_explicit
-        )
+    # Releases before diffusers 0.43 have no shift_provided_sigmas.
+    cases = [
+        (12.0, [1.0, 0.96117, 0.85333, 0.0], {}),
+        (3.0, [1.0, 0.86087, 0.59259, 0.0], {}),
+    ]
+    if "shift_provided_sigmas" in inspect.signature(MiniMaxH3Scheduler).parameters:
+        cases += [
+            (12.0, [1.0, 0.96117, 0.85333, 0.0], {"shift_provided_sigmas": True}),
+            (3.0, [1.0, 0.86087, 0.59259, 0.0], {"shift_provided_sigmas": True}),
+            (12.0, [1.0, 0.96117, 0.85333, 0.0], {"shift_provided_sigmas": False}),
+        ]
+    for shift, expected, options in cases:
+        scheduler = MiniMaxH3Scheduler(shift=shift, **options)
         text_to_video.use_sigma_subset(scheduler, subset)
         scheduler.set_timesteps(4)
         assert [round(float(s), 5) for s in scheduler.sigmas] == expected
