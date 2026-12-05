@@ -2032,6 +2032,155 @@ class QwenImageEdit(HuggingFacePipelineNode):
         return await context.image_from_pil(image)
 
 
+QWEN_IMAGE_EDIT_2511_REPO_ID = "Qwen/Qwen-Image-Edit-2511"
+QWEN_IMAGE_EDIT_PLUS_MAX_IMAGES = 3
+
+
+class QwenImageEditPlus(HuggingFacePipelineNode):
+    """
+    Edits images with a text instruction using Qwen-Image-Edit 2509 or 2511, with up to three input images.
+    image, editing, multi-image, qwen, consistency, text-editing
+
+    Use cases:
+    - Edit a photo while keeping people and products consistent
+    - Combine a person and a product, or two people, from separate images
+    - Change text, materials and lighting in an image
+    - Run the community LoRAs built for Qwen-Image-Edit-2511, such as multiple-angle views
+    """
+
+    model: HFQwenImageEdit = Field(
+        default=HFQwenImageEdit(repo_id=QWEN_IMAGE_EDIT_2511_REPO_ID),
+        description="The Qwen-Image-Edit Plus model (2509 or 2511).",
+    )
+    images: list[ImageRef] = Field(
+        default=[],
+        description="One to three input images. Refer to them in the prompt as image 1, image 2 and image 3.",
+    )
+    prompt: str = Field(
+        default="Change the object's color to blue",
+        description="The edit to apply to the input images.",
+    )
+    negative_prompt: str = Field(
+        default="",
+        description="Text describing what should not appear in the edited image.",
+    )
+    num_inference_steps: int = Field(
+        default=40,
+        description="Number of denoising steps.",
+        ge=1,
+        le=100,
+    )
+    true_cfg_scale: float = Field(
+        default=4.0,
+        description="Guidance scale. Higher values follow the prompt more closely.",
+        ge=1.0,
+        le=20.0,
+    )
+    seed: int = Field(
+        default=-1,
+        description="Seed for the random number generator. Use -1 for a random seed.",
+        ge=-1,
+    )
+    enable_cpu_offload: bool = Field(
+        default=True,
+        description="Offload model components to CPU to reduce VRAM usage.",
+    )
+
+    _pipeline: Any = None
+
+    @classmethod
+    def get_basic_fields(cls):
+        return ["model", "images", "prompt", "true_cfg_scale"]
+
+    def required_inputs(self):
+        return ["images"]
+
+    @classmethod
+    def get_title(cls) -> str:
+        return "Qwen Image Edit Plus"
+
+    @classmethod
+    def get_recommended_models(cls) -> list[HFQwenImageEdit]:
+        return [
+            HFQwenImageEdit(
+                repo_id=QWEN_IMAGE_EDIT_2511_REPO_ID,
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+            HFQwenImageEdit(
+                repo_id="Qwen/Qwen-Image-Edit-2509",
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+        ]
+
+    def get_model_id(self) -> str:
+        return self.model.repo_id or QWEN_IMAGE_EDIT_2511_REPO_ID
+
+    async def preload_model(self, context: ProcessingContext):
+        from diffusers.pipelines.qwenimage.pipeline_qwenimage_edit_plus import (
+            QwenImageEditPlusPipeline,
+        )
+
+        if not await HF_FAST_CACHE.resolve(self.get_model_id(), "model_index.json"):
+            raise ValueError(
+                f"Model {self.get_model_id()} must be downloaded first from the recommended models"
+            )
+
+        self._pipeline = await self.load_model(
+            context=context,
+            model_class=QwenImageEditPlusPipeline,
+            model_id=self.get_model_id(),
+            torch_dtype=available_torch_dtype(),
+            device="cpu",
+            local_files_only=True,
+        )
+        maybe_enable_cpu_offload(self._pipeline, self.enable_cpu_offload)
+
+    async def move_to_device(self, device: str):
+        # On MPS we skip offload and load fully onto the device, so move here.
+        if self._pipeline is not None and (
+            not self.enable_cpu_offload or is_mps_device()
+        ):
+            move_pipeline_to_device(self._pipeline, device)
+
+    async def process(self, context: ProcessingContext) -> ImageRef:
+        if self._pipeline is None:
+            raise ValueError("Pipeline not initialized")
+
+        inputs = [
+            (await context.image_to_pil(image)).convert("RGB")
+            for image in self.images
+            if image.is_set()
+        ]
+        if not inputs:
+            raise ValueError("Qwen Image Edit Plus needs at least one input image.")
+        if len(inputs) > QWEN_IMAGE_EDIT_PLUS_MAX_IMAGES:
+            raise ValueError(
+                f"Qwen Image Edit Plus takes at most {QWEN_IMAGE_EDIT_PLUS_MAX_IMAGES} "
+                f"images, got {len(inputs)}."
+            )
+
+        generator = None
+        if self.seed != -1:
+            generator = torch.Generator(device="cpu").manual_seed(self.seed)
+
+        output = await self.run_pipeline_in_thread(
+            image=inputs,
+            prompt=self.prompt,
+            # The model card passes a single space when there is no negative prompt.
+            negative_prompt=self.negative_prompt or " ",
+            true_cfg_scale=self.true_cfg_scale,
+            guidance_scale=1.0,
+            num_inference_steps=self.num_inference_steps,
+            generator=generator,
+            callback_on_step_end=pipeline_progress_callback(
+                self.id, self.num_inference_steps, context
+            ),
+            callback_on_step_end_tensor_inputs=["latents"],
+        )
+        image = output.images[0]
+        run_gc("After Qwen Image Edit Plus inference", log_before_after=False)
+        return await context.image_from_pil(image)
+
 class FluxFill(HuggingFacePipelineNode):
     """
     Performs image inpainting/filling using FLUX Fill models with support for GGUF quantization.

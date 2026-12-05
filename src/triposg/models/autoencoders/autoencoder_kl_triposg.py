@@ -8,7 +8,7 @@ from diffusers.models.attention_processor import Attention, AttentionProcessor
 from diffusers.models.autoencoders.vae import DecoderOutput
 from diffusers.models.modeling_outputs import AutoencoderKLOutput
 from diffusers.models.modeling_utils import ModelMixin
-from diffusers.models.normalization import FP32LayerNorm, LayerNorm
+from diffusers.models.normalization import FP32LayerNorm
 from diffusers.utils import logging
 from diffusers.utils.accelerate_utils import apply_forward_hook
 from einops import repeat
@@ -68,7 +68,7 @@ class TripoSGEncoder(nn.Module):
             ]
         )
 
-        self.norm_out = LayerNorm(dim)
+        self.norm_out = nn.LayerNorm(dim)
 
     def forward(self, sample_1: torch.Tensor, sample_2: torch.Tensor):
         hidden_states = self.proj_in(sample_1)
@@ -140,7 +140,7 @@ class TripoSGDecoder(nn.Module):
 
         self.proj_query = nn.Linear(in_channels, dim, bias=True)
 
-        self.norm_out = LayerNorm(dim)
+        self.norm_out = nn.LayerNorm(dim)
         self.proj_out = nn.Linear(dim, out_channels, bias=True)
 
     def set_topk(self, topk):

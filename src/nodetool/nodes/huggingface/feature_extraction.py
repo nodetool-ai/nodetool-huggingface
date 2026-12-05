@@ -37,6 +37,10 @@ class FeatureExtraction(HuggingFacePipelineNode):
         return [
             # Current-generation embedding models
             HFFeatureExtraction(
+                repo_id="google/embeddinggemma-2",
+                allow_patterns=["*.safetensors", "*.txt", "*.json", "*.model"],
+            ),
+            HFFeatureExtraction(
                 repo_id="Qwen/Qwen3-Embedding-0.6B",
                 allow_patterns=["*.safetensors", "*.txt", "*.json"],
             ),

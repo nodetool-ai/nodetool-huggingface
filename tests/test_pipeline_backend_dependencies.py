@@ -14,6 +14,7 @@ manifest, never the environment.
 """
 
 import ast
+import importlib
 import inspect
 import re
 import tomllib
@@ -79,7 +80,13 @@ def _optional_backends(task: str) -> set[str]:
     resolved, _, _ = check_task(_normalize_pipeline_task(task))
     from transformers.pipelines import SUPPORTED_TASKS
 
-    module = inspect.getmodule(SUPPORTED_TASKS[resolved]["impl"])
+    impl = SUPPORTED_TASKS[resolved]["impl"]
+    # transformers 5.24 records the pipeline class as a dotted path and imports
+    # it lazily; earlier releases stored the class itself.
+    if isinstance(impl, str):
+        module = importlib.import_module(impl.rsplit(".", 1)[0])
+    else:
+        module = inspect.getmodule(impl)
     assert module is not None, resolved
     source = inspect.getsource(module)
     return set(re.findall(r"is_(\w+?)_available\(\)", source))

@@ -107,7 +107,6 @@ from diffusers.models.modeling_utils import ModelMixin
 from diffusers.models.normalization import (
     AdaLayerNormContinuous,
     FP32LayerNorm,
-    LayerNorm,
 )
 from diffusers.utils import (
     USE_PEFT_BACKEND,
@@ -464,7 +463,7 @@ class TripoSGDiTModel(ModelMixin, ConfigMixin, PeftAdapterMixin):
             ]
         )
 
-        self.norm_out = LayerNorm(self.inner_dim)
+        self.norm_out = nn.LayerNorm(self.inner_dim)
         self.proj_out = nn.Linear(self.inner_dim, self.out_channels, bias=True)
 
         self.gradient_checkpointing = False

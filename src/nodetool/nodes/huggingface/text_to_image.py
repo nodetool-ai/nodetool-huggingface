@@ -1902,6 +1902,19 @@ class Flux2Klein(HuggingFacePipelineNode):
                 repo_id="black-forest-labs/FLUX.2-klein-base-9B",
                 allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
             ),
+            # Step-distilled variants: 4 steps, guidance is ignored.
+            HFTextToImage(
+                repo_id="black-forest-labs/FLUX.2-klein-9B",
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+            HFTextToImage(
+                repo_id="black-forest-labs/FLUX.2-klein-4B",
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+            HFTextToImage(
+                repo_id="black-forest-labs/FLUX.2-klein-base-4B",
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
         ]
 
     @classmethod
@@ -2704,3 +2717,564 @@ class LongCatImage(HuggingFacePipelineNode):
         image = output.images[0]
         run_gc("After LongCat-Image inference", log_before_after=False)
         return await context.image_from_pil(image)
+
+
+QWEN_IMAGE_21_REPO_ID = "Qwen/Qwen-Image-2.1"
+QWEN_IMAGE_21_TURBO_REPO_ID = "Qwen/Qwen-Image-2.1-Turbo"
+
+
+class QwenImage21(HuggingFacePipelineNode):
+    """
+    Generates or edits images from a prompt and optional reference images using Qwen-Image 2.1.
+    image, generation, editing, AI, text-to-image, image-to-image, qwen, text-rendering
+
+    Use cases:
+    - Render posters, slides and infographics with long, legible text
+    - Edit a photo with a text instruction by passing it as a reference image
+    - Combine several reference images into one composition
+    - Generate in 8 steps with Qwen-Image 2.1 Turbo
+
+    **Note:** Both checkpoints ship their own sampling schedule, which sets the
+    number of steps. `num_inference_steps` only applies to a model without one.
+    Qwen Research License.
+    """
+
+    model: HFTextToImage = Field(
+        default=HFTextToImage(repo_id=QWEN_IMAGE_21_TURBO_REPO_ID),
+        description="The Qwen-Image 2.1 model to use.",
+    )
+    prompt: str = Field(
+        default="A cat holding a sign that says hello world",
+        description="Text description of the image to generate, or the edit to apply to the reference images.",
+    )
+    images: list[ImageRef] = Field(
+        default=[],
+        description="Optional reference images. Leave empty for text-to-image; add one or more to edit or combine them.",
+    )
+    negative_prompt: str = Field(
+        default="",
+        description="Describe what to avoid. Only used when true_cfg_scale is above 1.",
+    )
+    width: int = Field(
+        default=0,
+        description="Output width in pixels. 0 derives it from output_resolution and the first reference image.",
+        ge=0,
+        le=3072,
+    )
+    height: int = Field(
+        default=0,
+        description="Output height in pixels. 0 derives it from output_resolution and the first reference image.",
+        ge=0,
+        le=3072,
+    )
+    output_resolution: int = Field(
+        default=2048,
+        description="Target side length used when width or height is 0, and to resize reference images.",
+        ge=512,
+        le=3072,
+    )
+    num_inference_steps: int = Field(
+        default=40,
+        description="Denoising steps for a model without its own schedule. Both official checkpoints ignore it.",
+        ge=1,
+        le=100,
+    )
+    true_cfg_scale: float = Field(
+        default=1.0,
+        description="Classifier-free guidance. Qwen-Image 2.1 is sampled without guidance (1.0).",
+        ge=1.0,
+        le=10.0,
+    )
+    seed: int = Field(
+        default=-1,
+        description="Random seed for reproducible generation. Use -1 for random.",
+        ge=-1,
+    )
+    enable_cpu_offload: bool = Field(
+        default=True,
+        description="Offload model components to CPU to reduce VRAM usage.",
+    )
+
+    _pipeline: Any = None
+
+    @classmethod
+    def get_recommended_models(cls) -> list[HuggingFaceModel]:
+        return [
+            HFTextToImage(
+                repo_id=QWEN_IMAGE_21_TURBO_REPO_ID,
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+            HFTextToImage(
+                repo_id=QWEN_IMAGE_21_REPO_ID,
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+        ]
+
+    @classmethod
+    def get_title(cls) -> str:
+        return "Qwen-Image 2.1"
+
+    @classmethod
+    def get_basic_fields(cls) -> list[str]:
+        return ["model", "prompt", "images", "width", "height"]
+
+    def get_model_id(self) -> str:
+        return self.model.repo_id or QWEN_IMAGE_21_TURBO_REPO_ID
+
+    async def preload_model(self, context: ProcessingContext):
+        from diffusers.pipelines.qwenimage21.pipeline_qwenimage21 import (
+            QwenImage21Pipeline,
+        )
+
+        if not await HF_FAST_CACHE.resolve(self.get_model_id(), "model_index.json"):
+            raise ValueError(
+                f"Model {self.get_model_id()} must be downloaded first from the recommended models"
+            )
+
+        self._pipeline = await self.load_model(
+            context=context,
+            model_class=QwenImage21Pipeline,
+            model_id=self.get_model_id(),
+            torch_dtype=available_torch_dtype(),
+            device="cpu",
+            local_files_only=True,
+        )
+        maybe_enable_cpu_offload(self._pipeline, self.enable_cpu_offload)
+
+    async def move_to_device(self, device: str):
+        # On MPS we skip offload and load fully onto the device, so move here.
+        if self._pipeline is not None and (
+            not self.enable_cpu_offload or is_mps_device()
+        ):
+            move_pipeline_to_device(self._pipeline, device)
+
+    def _step_count(self) -> int:
+        """Steps the pipeline will run: its configured schedule wins over the field."""
+        config = getattr(self._pipeline, "config", None)
+        sample_sigmas = getattr(config, "sample_sigmas", None)
+        if sample_sigmas:
+            return len(sample_sigmas)
+        return self.num_inference_steps
+
+    async def process(self, context: ProcessingContext) -> ImageRef:
+        if self._pipeline is None:
+            raise ValueError("Pipeline not initialized")
+
+        generator = None
+        if self.seed != -1:
+            generator = torch.Generator(device="cpu").manual_seed(self.seed)
+
+        condition_images = [
+            await context.image_to_pil(image) for image in self.images if image.is_set()
+        ]
+        size: dict[str, int] = {}
+        if self.width > 0 and self.height > 0:
+            # The VAE and patching need a 16 px grid.
+            size = {"width": self.width // 16 * 16, "height": self.height // 16 * 16}
+
+        output = await self.run_pipeline_in_thread(
+            prompt=self.prompt,
+            image=condition_images or None,
+            negative_prompt=self.negative_prompt or None,
+            true_cfg_scale=self.true_cfg_scale,
+            num_inference_steps=self.num_inference_steps,
+            output_resolution=self.output_resolution,
+            generator=generator,
+            callback_on_step_end=pipeline_progress_callback(
+                self.id, self._step_count(), context
+            ),
+            callback_on_step_end_tensor_inputs=["latents"],
+            **size,
+        )
+        image = output.images[0]
+        run_gc("After Qwen-Image 2.1 inference", log_before_after=False)
+        return await context.image_from_pil(image)
+
+
+KREA_2_TURBO_REPO_ID = "krea/Krea-2-Turbo"
+KREA_2_RAW_REPO_ID = "krea/Krea-2-Raw"
+
+
+class Krea2(HuggingFacePipelineNode):
+    """
+    Generates images from text prompts using Krea 2.
+    image, generation, AI, text-to-image, krea, photorealistic, turbo
+
+    Use cases:
+    - Generate photorealistic and aesthetic images in 8 steps with Krea 2 Turbo
+    - Use Krea 2 Raw, the checkpoint before post-training, with guidance and negative prompts
+    - Run a base model that many community LoRAs and finetunes target
+
+    **Note:** Both repositories are gated: accept the Krea 2 Community License on
+    Hugging Face and set HF_TOKEN before downloading.
+    """
+
+    model: HFTextToImage = Field(
+        default=HFTextToImage(repo_id=KREA_2_TURBO_REPO_ID),
+        description="The Krea 2 model to use for image generation.",
+    )
+    prompt: str = Field(
+        default="A fox in the snow",
+        description="Text description of the image to generate.",
+    )
+    negative_prompt: str = Field(
+        default="",
+        description="Describe what to avoid in the image. Only used when guidance_scale is above 0.",
+    )
+    width: int = Field(
+        default=1024,
+        description="Output image width in pixels. Should be a multiple of 16.",
+        ge=256,
+        le=2048,
+    )
+    height: int = Field(
+        default=1024,
+        description="Output image height in pixels. Should be a multiple of 16.",
+        ge=256,
+        le=2048,
+    )
+    num_inference_steps: int = Field(
+        default=8,
+        description="Denoising steps. 8 for Krea 2 Turbo, about 28 for Krea 2 Raw.",
+        ge=1,
+        le=100,
+    )
+    guidance_scale: float = Field(
+        default=0.0,
+        description="How strongly to follow the prompt. 0 for Krea 2 Turbo, about 4.5 for Krea 2 Raw.",
+        ge=0.0,
+        le=20.0,
+    )
+    seed: int = Field(
+        default=-1,
+        description="Random seed for reproducible generation. Use -1 for random.",
+        ge=-1,
+    )
+    enable_cpu_offload: bool = Field(
+        default=True,
+        description="Offload model components to CPU to reduce VRAM usage.",
+    )
+
+    _pipeline: Any = None
+
+    @classmethod
+    def get_recommended_models(cls) -> list[HuggingFaceModel]:
+        return [
+            HFTextToImage(
+                repo_id=KREA_2_TURBO_REPO_ID,
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+            HFTextToImage(
+                repo_id=KREA_2_RAW_REPO_ID,
+                allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS,
+            ),
+        ]
+
+    @classmethod
+    def get_title(cls) -> str:
+        return "Krea 2"
+
+    @classmethod
+    def get_basic_fields(cls) -> list[str]:
+        return ["model", "prompt", "width", "height", "num_inference_steps"]
+
+    def get_model_id(self) -> str:
+        return self.model.repo_id or KREA_2_TURBO_REPO_ID
+
+    async def preload_model(self, context: ProcessingContext):
+        from diffusers.pipelines.krea2.pipeline_krea2 import Krea2Pipeline
+
+        if not await HF_FAST_CACHE.resolve(self.get_model_id(), "model_index.json"):
+            raise ValueError(
+                f"Model {self.get_model_id()} must be downloaded first from the recommended models"
+            )
+
+        self._pipeline = await self.load_model(
+            context=context,
+            model_class=Krea2Pipeline,
+            model_id=self.get_model_id(),
+            torch_dtype=available_torch_dtype(),
+            device="cpu",
+            local_files_only=True,
+        )
+        maybe_enable_cpu_offload(self._pipeline, self.enable_cpu_offload)
+
+    async def move_to_device(self, device: str):
+        # On MPS we skip offload and load fully onto the device, so move here.
+        if self._pipeline is not None and (
+            not self.enable_cpu_offload or is_mps_device()
+        ):
+            move_pipeline_to_device(self._pipeline, device)
+
+    async def process(self, context: ProcessingContext) -> ImageRef:
+        if self._pipeline is None:
+            raise ValueError("Pipeline not initialized")
+
+        generator = None
+        if self.seed != -1:
+            generator = torch.Generator(device="cpu").manual_seed(self.seed)
+
+        output = await self.run_pipeline_in_thread(
+            prompt=self.prompt,
+            negative_prompt=self.negative_prompt or None,
+            height=self.height // 16 * 16,
+            width=self.width // 16 * 16,
+            num_inference_steps=self.num_inference_steps,
+            guidance_scale=self.guidance_scale,
+            generator=generator,
+            callback_on_step_end=pipeline_progress_callback(
+                self.id, self.num_inference_steps, context
+            ),
+            callback_on_step_end_tensor_inputs=["latents"],
+        )
+        image = output.images[0]
+        run_gc("After Krea 2 inference", log_before_after=False)
+        return await context.image_from_pil(image)
+
+
+FLUX_3_KLEIN_REPO_ID = "black-forest-labs/flux-3-image-klein"
+FLUX_3_KLEIN_BASE_REPO_ID = "black-forest-labs/flux-3-image-klein-base"
+FLUX_3_KLEIN_PUP_REPO_ID = "black-forest-labs/flux-3-image-klein-pup"
+FLUX_3_MAX_REFERENCES = 10
+# The repos also carry the original single-file checkpoints at the root
+# (`model.safetensors`, `ae.safetensors`) and FP8/NVFP4 copies under
+# `variants/`. The Modular Diffusers loader reads only the component folders.
+_FLUX_3_ALLOW_PATTERNS = [
+    "text_encoder/*",
+    "tokenizer/*",
+    "transformer/*",
+    "vae/*",
+    "scheduler/*",
+    "*.json",
+]
+
+
+def flux3_recommended_models() -> list[HuggingFaceModel]:
+    return [
+        HFTextToImage(
+            repo_id=FLUX_3_KLEIN_REPO_ID, allow_patterns=_FLUX_3_ALLOW_PATTERNS
+        ),
+        HFTextToImage(
+            repo_id=FLUX_3_KLEIN_BASE_REPO_ID, allow_patterns=_FLUX_3_ALLOW_PATTERNS
+        ),
+        # The optional 9B prompt upsampler, used when upsample_prompt is on.
+        HFTextToImage(
+            repo_id=FLUX_3_KLEIN_PUP_REPO_ID,
+            allow_patterns=_DIFFUSERS_REPO_ALLOW_PATTERNS + ["**/*.jinja"],
+        ),
+    ]
+
+
+def load_flux3_pipeline(
+    modular_pipeline_class: Any,
+    components_manager_class: Any,
+    model_id: str,
+    dtype: Any,
+    upsample_prompt: bool,
+    offload_device: str | None,
+) -> Any:
+    """Build the FLUX.3 modular pipeline, without the prompt upsampler unless asked.
+
+    The upsampler is a 9B Qwen3.5 model that runs before every generation and
+    adds about 28GB, so by default the step is removed from the blocks before
+    the components load, which also keeps its weights from being fetched.
+    """
+    manager = components_manager_class() if offload_device else None
+    pipeline = modular_pipeline_class.from_pretrained(
+        model_id, components_manager=manager
+    )
+    if not upsample_prompt:
+        blocks = pipeline.blocks
+        if "prompt_upsampler" in blocks.sub_blocks:
+            blocks.sub_blocks.pop("prompt_upsampler")
+            pipeline = blocks.init_pipeline(model_id, components_manager=manager)
+    # The model card loads the VAE in float32 and everything else in bfloat16.
+    pipeline.load_components(dtype={"vae": torch.float32, "default": dtype})
+    if manager is not None:
+        manager.enable_auto_cpu_offload(device=offload_device)
+    return pipeline
+
+
+class Flux3Klein(HuggingFacePipelineNode):
+    """
+    Generates and edits images with Black Forest Labs' FLUX.3 Image Klein.
+    image, generation, editing, AI, text-to-image, image-to-image, flux, flux3, klein, multi-reference
+
+    Use cases:
+    - Generate images from a prompt in 16 steps with the distilled checkpoint
+    - Edit a photo with a text instruction by passing it as a reference image
+    - Compose a scene from up to 10 reference images
+    - Fine-tune or research with the undistilled Klein Base (50 steps, guidance)
+
+    **Note:** FLUX Kommunity License: non-commercial use, and commercial use for
+    organisations under US$5M annual revenue. The repositories are gated. Peak
+    VRAM is about 31GB at 1024x1024 in bfloat16, so CPU offload is on by default.
+    """
+
+    model: HFTextToImage = Field(
+        default=HFTextToImage(repo_id=FLUX_3_KLEIN_REPO_ID),
+        description="The FLUX.3 Klein checkpoint. Klein is distilled (16 steps, no guidance); Klein Base is not.",
+    )
+    prompt: str = Field(
+        default="A cat holding a sign that says hello world",
+        description="Text description of the image, or the edit to apply to the reference images.",
+    )
+    images: list[ImageRef] = Field(
+        default=[],
+        description="Optional reference images (up to 10). Leave empty for text-to-image.",
+    )
+    width: int = Field(
+        default=0,
+        description="Output width in pixels. 0 uses the first reference image's width, or 1024 without references.",
+        ge=0,
+        le=2048,
+    )
+    height: int = Field(
+        default=0,
+        description="Output height in pixels. 0 uses the first reference image's height, or 1024 without references.",
+        ge=0,
+        le=2048,
+    )
+    num_inference_steps: int = Field(
+        default=16,
+        description="Denoising steps. 16 for Klein, 50 for Klein Base.",
+        ge=1,
+        le=100,
+    )
+    guidance_scale: float = Field(
+        default=-1.0,
+        description="Guidance for Klein Base (3.5 by default). -1 keeps the checkpoint's own setting; Klein ignores it.",
+        ge=-1.0,
+        le=20.0,
+    )
+    upsample_prompt: bool = Field(
+        default=False,
+        description=(
+            "Expand the prompt with the 9B FLUX.3 prompt upsampler first, as the official pipeline does. "
+            "Adds about 28GB and needs flux-3-image-klein-pup downloaded."
+        ),
+    )
+    seed: int = Field(
+        default=-1,
+        description="Random seed for reproducible generation. Use -1 for random.",
+        ge=-1,
+    )
+    enable_cpu_offload: bool = Field(
+        default=True,
+        description="Move components on and off the GPU as the pipeline reaches them.",
+    )
+
+    _pipeline: Any = None
+
+    @classmethod
+    def get_recommended_models(cls) -> list[HuggingFaceModel]:
+        return flux3_recommended_models()
+
+    @classmethod
+    def get_title(cls) -> str:
+        return "FLUX.3 Klein"
+
+    @classmethod
+    def get_basic_fields(cls) -> list[str]:
+        return ["model", "prompt", "images", "width", "height"]
+
+    def get_model_id(self) -> str:
+        return self.model.repo_id or FLUX_3_KLEIN_REPO_ID
+
+    async def preload_model(self, context: ProcessingContext):
+        import diffusers
+
+        from nodetool.ml.core.model_manager import ModelManager
+
+        model_id = self.get_model_id()
+        if model_id == FLUX_3_KLEIN_PUP_REPO_ID:
+            raise ValueError(
+                "flux-3-image-klein-pup is the prompt upsampler, not an image model. "
+                "Pick Klein or Klein Base and turn on upsample_prompt instead."
+            )
+        if not await HF_FAST_CACHE.resolve(model_id, "modular_model_index.json"):
+            raise ValueError(
+                f"Model {model_id} must be downloaded first from the recommended models"
+            )
+
+        device = context.device
+        offload_device = (
+            device if self.enable_cpu_offload and device.startswith("cuda") else None
+        )
+        cache_key = (
+            f"{model_id}_Flux3Modular_upsample{self.upsample_prompt}"
+            f"_offload{offload_device is not None}"
+        )
+        cached = ModelManager.get_model(cache_key)
+        if cached is not None:
+            self._pipeline = cached
+            return
+
+        self._pipeline = await asyncio.to_thread(
+            load_flux3_pipeline,
+            diffusers.ModularPipeline,
+            diffusers.ComponentsManager,
+            model_id,
+            available_torch_dtype(),
+            self.upsample_prompt,
+            offload_device,
+        )
+        ModelManager.set_model(self.id, cache_key, self._pipeline)
+
+    async def move_to_device(self, device: str):
+        # With auto offload the components manager owns placement.
+        if self._pipeline is None:
+            return
+        if self.enable_cpu_offload and device.startswith("cuda"):
+            return
+        move_pipeline_to_device(self._pipeline, device)
+
+    def _apply_guidance(self) -> None:
+        """Set the guider's scale for this run, or restore the checkpoint's own guider."""
+        guider = getattr(self._pipeline, "guider", None)
+        if guider is None:
+            return
+        default_guider = getattr(self._pipeline, "_nodetool_default_guider", None)
+        if default_guider is None:
+            default_guider = guider
+            self._pipeline._nodetool_default_guider = default_guider
+        if self.guidance_scale < 0:
+            new_guider = default_guider
+        else:
+            new_guider = default_guider.new(guidance_scale=self.guidance_scale)
+        self._pipeline.update_components(guider=new_guider)
+
+    async def process(self, context: ProcessingContext) -> ImageRef:
+        if self._pipeline is None:
+            raise ValueError("Pipeline not initialized")
+
+        references = [
+            await context.image_to_pil(image) for image in self.images if image.is_set()
+        ]
+        if len(references) > FLUX_3_MAX_REFERENCES:
+            raise ValueError(
+                f"FLUX.3 Klein takes at most {FLUX_3_MAX_REFERENCES} reference images, "
+                f"got {len(references)}."
+            )
+
+        generator = torch.Generator(device="cpu")
+        if self.seed != -1:
+            generator = generator.manual_seed(self.seed)
+
+        kwargs: dict[str, Any] = {}
+        if references:
+            kwargs["image"] = [image.convert("RGB") for image in references]
+        if self.width > 0 and self.height > 0:
+            kwargs["width"] = self.width // 16 * 16
+            kwargs["height"] = self.height // 16 * 16
+
+        self._apply_guidance()
+        images = await self.run_pipeline_in_thread(
+            prompt=self.prompt,
+            num_inference_steps=self.num_inference_steps,
+            generator=generator,
+            output="images",
+            **kwargs,
+        )
+        run_gc("After FLUX.3 Klein inference", log_before_after=False)
+        return await context.image_from_pil(images[0])
