@@ -2039,13 +2039,27 @@ def use_sigma_subset(
         return
 
     grid, steps, indices = subset
+    # diffusers 0.43 takes explicit sigmas verbatim unless
+    # `shift_provided_sigmas` is set, and 0.44 shifts them by default. Where
+    # the scheduler has the option, turn it on and pass the unshifted grid
+    # points, so the schedule is shifted once on every release.
+    shifts_explicit = (
+        "shift_provided_sigmas"
+        in inspect.signature(type(scheduler).__init__).parameters
+    )
+    if shifts_explicit:
+        scheduler.register_to_config(shift_provided_sigmas=True)
 
     def set_timesteps(num_inference_steps=None, device=None, sigmas=None):
         if sigmas is not None or num_inference_steps != steps:
             return original(num_inference_steps, device=device, sigmas=sigmas)
-        original(grid, device="cpu")
-        full = scheduler.sigmas.detach().float().cpu()
-        return original(device=device, sigmas=[float(full[i]) for i in indices])
+        if shifts_explicit:
+            points = [1.0 - i / (grid - 1) for i in indices]
+        else:
+            original(grid, device="cpu")
+            full = scheduler.sigmas.detach().float().cpu()
+            points = [float(full[i]) for i in indices]
+        return original(device=device, sigmas=points)
 
     scheduler.set_timesteps = set_timesteps
 
